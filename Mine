@@ -1,0 +1,395 @@
+
+local Username = "builder_verify" 
+local Repo = "RHDXP-Library"
+local Branch = "main"
+local BaseURL = "https://raw.githubusercontent.com/"..Username.."/"..Repo.."/"..Branch.."/"
+
+-- [[ 1. PEMANGGILAN LIBRARY ]]
+local Fluent = loadstring(game:HttpGet(BaseURL .. "main.lua"))()
+if not Fluent then return end
+
+-- [[ 2. KONFIGURASI WINDOW ]]
+local Window = Fluent:CreateWindow({
+    Title = "SPEEDTECH HUB",
+    SubTitle = "Kick a Lucky Block",
+    TabWidth = 160,
+    Size = UDim2.fromOffset(580, 460),
+    Acrylic = false,
+    Theme = "Aqua", 
+    MinimizeKey = Enum.KeyCode.End
+})
+
+-- [[ 3. DEFINISI TABS ]]
+local Tabs = {
+    Main = Window:AddTab({ Title = "HOME", Icon = "home" }),
+    Farm = Window:AddTab({ Title = "AUTO FARM", Icon = "layers" }),
+    Upgrade = Window:AddTab({ Title = "UPGRADES", Icon = "trending-up" }),
+    Trading = Window:AddTab({ Title = "TRADING", Icon = "repeat" }),
+    Misc = Window:AddTab({ Title = "MISC/BOOST", Icon = "star" }),
+    Config = Window:AddTab({ Title = "SETTINGS", Icon = "settings" })
+}
+
+local Options = Fluent.Options
+local player = game.Players.LocalPlayer
+local Network = game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Packages"):WaitForChild("Network")
+local KickFolder = player.PlayerGui:WaitForChild("KickUpgrades")
+
+-- Remotes
+local itemSellRemote = Network:WaitForChild("ref_B_Sell")
+local sellAllRemote = Network:WaitForChild("ref_B_SellAll")
+local giftRemote = Network:WaitForChild("rev_GiftRequest")
+local speedUpgradeRemote = Network:WaitForChild("rev_SPEED_UPGRADE")
+local boostRemote = Network:WaitForChild("rev_TaviMishkal")
+local collectRemote = Network:WaitForChild("rev_B_Collect")
+local kickEventRemote = Network:WaitForChild("rev_KickEvent")
+
+-- [[ DATA INTEGRATION FROM DECOMPILE ]]
+local WeatherService = require(game:GetService("ReplicatedStorage").Modules.ServicesLoader.WeatherService_Client)
+local KickScaleData = {
+    ["None"] = { Bad = 0, Mid = 0.2, Good = 0.4, Great = 0.6, Excellent = 0.8, Perfect = 0.97 },
+    ["Stadium"] = { Bad = 0, Mid = 0.164, Good = 0.325, Great = 0.492, Excellent = 0.66, Perfect = 0.824, Cosmic = 0.95 }
+}
+
+-- Global Variables
+local selectedTargetName = nil
+local SpeedEnabled = false
+
+-- [[ 4. FUNGSI UTILITY ]]
+local function getActualKickValue(mode)
+    local isStadium = WeatherService.Events.Stadium and WeatherService.Events.Stadium > workspace:GetServerTimeNow()
+    local currentSet = isStadium and KickScaleData.Stadium or KickScaleData.None
+    return currentSet[mode] or 0.97
+end
+
+local function sellTool(tool)
+    if tool and tool:IsA("Tool") then
+        local character = player.Character
+        local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+        if humanoid then
+            humanoid:EquipTool(tool)
+            task.wait(0.1)
+            pcall(function() itemSellRemote:InvokeServer() end)
+        end
+    end
+end
+
+-- [[ TAB: HOME ]]
+Tabs.Main:AddParagraph({
+    Title = "Developer :  BUILDER_VERIFYPH",
+    Content = "Kick A Lucky Block"
+})
+
+-- [[ SECTION: SOCIAL MEDIA ]]
+Tabs.Main:AddSection("Social Media")
+
+Tabs.Main:AddButton({
+    Title = "Copy YouTube Link",
+    Icon = "copy",
+    Callback = function()
+        setclipboard("https://www.youtube.com/@rhdxp7")
+        Fluent:Notify({ Title = "RHDXP HUB", Content = "YouTube link copied!", Duration = 2 })
+    end
+})
+
+Tabs.Main:AddButton({
+    Title = "Copy TikTok Link",
+    Icon = "copy",
+    Callback = function()
+        setclipboard("https://tiktok.com/@rhdxp7")
+        Fluent:Notify({ Title = "RHDXP HUB", Content = "TikTok link copied!", Duration = 2 })
+    end
+})
+
+-- [[ SECTION: FEEDBACK & SUPPORT ]]
+Tabs.Main:AddSection("Feedback & Support")
+
+Tabs.Main:AddParagraph({
+    Title = "We Value Your Feedback",
+    Content = "I am constantly working to refine this script. If you encounter any technical issues or bugs, please contact me through my social media channels.\n\nAlso, consider subscribing to support my work and receive the latest versions."
+})
+
+-- [[ TAB: AUTO FARM ]]
+Tabs.Farm:AddSection("Kick Mode Selection")
+
+local KickModeDropdown = Tabs.Farm:AddDropdown("KickMode", {
+    Title = "Select Kick Strength",
+    Values = {"Bad", "Mid", "Good", "Great", "Excellent", "Perfect", "Cosmic"},
+    Multi = false,
+    Default = "Perfect",
+})
+
+Tabs.Farm:AddSection("Farming Automation")
+Tabs.Farm:AddToggle("AutoFarm", { Title = "Auto Farm (Sync Mode)", Default = false }):OnChanged(function(state)
+    _G.AutoFarm = state
+    if state then
+        task.spawn(function()
+            local KickReady = workspace:WaitForChild("Areas"):WaitForChild("KickReady")
+            while _G.AutoFarm do
+                local char = player.Character
+                local root = char and char:FindFirstChild("HumanoidRootPart")
+                if root then
+                    if (root.Position - KickReady.Position).Magnitude > 15 then
+                        root.CFrame = KickReady.CFrame
+                        task.wait(0.5)
+                    end
+
+                    pcall(function()
+                        local targetValue = getActualKickValue(Options.KickMode.Value)
+                        kickEventRemote:FireServer(targetValue)
+                        Network:WaitForChild("rev_Transformed"):FireServer()
+                        Network:WaitForChild("rev_KickZman"):FireServer()
+                    end)
+                    task.wait(0.05)
+                end
+                task.wait()
+            end
+        end)
+    end
+end)
+
+-- [[ NEW: MULTI-SELECT ECONOMY SYSTEM ]]
+Tabs.Farm:AddSection("Economy (Multi-Select)")
+
+local MultiBackpackDropdown = Tabs.Farm:AddDropdown("MultiSellList", {
+    Title = "Select Items to Sell",
+    Description = "ID: Pilih item spesifik untuk dijual",
+    Values = {},
+    Multi = true,
+    Default = {},
+})
+
+Tabs.Farm:AddButton({
+    Title = "Refresh Backpack List",
+    Callback = function()
+        local items = {}
+        local backpack = player:FindFirstChild("Backpack")
+        if backpack then
+            for _, tool in pairs(backpack:GetChildren()) do
+                if tool:IsA("Tool") then table.insert(items, tool.Name) end
+            end
+        end
+        MultiBackpackDropdown:SetValues(items)
+        Fluent:Notify({ Title = "RHDXP HUB", Content = "List Updated!", Duration = 1.5 })
+    end
+})
+
+Tabs.Farm:AddButton({
+    Title = "Sell Selected Items",
+    Callback = function()
+        local selectedItems = Options.MultiSellList.Value
+        local count = 0
+        for itemName, isSelected in pairs(selectedItems) do
+            if isSelected then
+                local tool = player.Backpack:FindFirstChild(itemName)
+                if tool then sellTool(tool) count = count + 1 task.wait(0.05) end
+            end
+        end
+        MultiBackpackDropdown:SetValue({})
+        Fluent:Notify({ Title = "RHDXP HUB", Content = "Sold " .. count .. " items!", Duration = 2 })
+    end
+})
+
+Tabs.Farm:AddToggle("AutoSell", { Title = "Auto Sell All (Loop)", Default = false }):OnChanged(function(state)
+    if state then
+        task.spawn(function()
+            while Options.AutoSell.Value do
+                pcall(function() sellAllRemote:InvokeServer() end)
+                task.wait(Options.SellDelay.Value)
+            end
+        end)
+    end
+end)
+
+Tabs.Farm:AddSlider("SellDelay", { Title = "Sell All Interval", Default = 5, Min = 1, Max = 60, Rounding = 0 })
+
+-- [[ TAB: UPGRADES ]]
+Tabs.Upgrade:AddSection("Character Upgrades")
+
+Tabs.Upgrade:AddToggle("AutoUpgradeSpeed", { 
+    Title = "Auto Upgrade Speed (Character)", 
+    Default = false 
+}):OnChanged(function(state)
+    _G.AutoSpeed = state
+    if state then
+        task.spawn(function()
+            while _G.AutoSpeed do
+                pcall(function() speedUpgradeRemote:FireServer(1) end)
+                task.wait(0.5)
+            end
+        end)
+    end
+end)
+
+Tabs.Upgrade:AddSection("Plot Automation")
+local PlotList = {}
+for i = 1, 30 do table.insert(PlotList, "Plot " .. i) end
+
+Tabs.Upgrade:AddDropdown("PlotSelector", {
+    Title = "Select Target Plots",
+    Values = PlotList,
+    Multi = true,
+    Default = {},
+})
+
+Tabs.Upgrade:AddToggle("AutoUpgradePlot", { Title = "Auto Upgrade Plots", Default = false }):OnChanged(function(state)
+    if state then
+        task.spawn(function()
+            local upgradeRemote = game:GetService("ReplicatedStorage"):FindFirstChild("rev_B_Upgrade", true)
+            while Options.AutoUpgradePlot.Value do
+                if upgradeRemote then
+                    for plotName, isSelected in pairs(Options.PlotSelector.Value) do
+                        if not Options.AutoUpgradePlot.Value then break end
+                        if isSelected then
+                            local id = tonumber(plotName:match("%d+"))
+                            pcall(function() upgradeRemote:FireServer(id) end)
+                            task.wait(0.1)
+                        end
+                    end
+                end
+                task.wait(0.5)
+            end
+        end)
+    end
+end)
+
+-- [[ TAB: TRADING ]]
+Tabs.Trading:AddSection("Gift & Trade System")
+local PlayerDropdown = Tabs.Trading:AddDropdown("TradeTarget", {
+    Title = "Select Target Player",
+    Values = {},
+    Multi = false,
+    Default = nil,
+})
+
+local function refreshPlayerList()
+    local names = {}
+    for _, p in pairs(game.Players:GetPlayers()) do
+        if p ~= player then table.insert(names, p.Name) end
+    end
+    PlayerDropdown:SetValues(names)
+end
+game.Players.PlayerAdded:Connect(refreshPlayerList)
+game.Players.PlayerRemoving:Connect(refreshPlayerList)
+refreshPlayerList()
+
+PlayerDropdown:OnChanged(function(val) selectedTargetName = val end)
+
+Tabs.Trading:AddToggle("AutoTrade", { Title = "Auto Trade / Gift", Default = false }):OnChanged(function(state)
+    if state then
+        if not selectedTargetName then
+            Fluent:Notify({ Title = "Error", Content = "Pilih target player!", Duration = 3 })
+            Options.AutoTrade:SetValue(false)
+            return
+        end
+        task.spawn(function()
+            while Options.AutoTrade.Value do
+                local target = game.Players:FindFirstChild(selectedTargetName or "")
+                if target then pcall(function() giftRemote:FireServer(target.UserId) end) end
+                task.wait(1)
+            end
+        end)
+    end
+end)
+
+-- [[ TAB: MISC / BOOST ]]
+Tabs.Misc:AddSection("Automation & Tools")
+
+Tabs.Misc:AddToggle("AutoClaimBoost", { Title = "Auto Claim All Boosts", Default = false }):OnChanged(function(state)
+    _G.AutoClaim = state
+    if state then
+        task.spawn(function()
+            while _G.AutoClaim do
+                pcall(function() 
+                    boostRemote:FireServer()
+                    for _, item in pairs(KickFolder:GetChildren()) do
+                        if item.Visible and (item:IsA("GuiButton") or item:IsA("ImageButton")) then
+                            for _, eventName in pairs({"MouseButton1Click", "Activated"}) do
+                                for _, connection in pairs(getconnections(item[eventName])) do
+                                    connection:Fire()
+                                end
+                            end
+                        end
+                    end
+                end)
+                task.wait(0.5)
+            end
+        end)
+    end
+end)
+
+Tabs.Misc:AddSection("Movement & Visuals")
+local FastModeToggle = Tabs.Misc:AddToggle("FastMode", { Title = "FAST MODE: OFF", Default = false })
+local SpeedSlider = Tabs.Misc:AddSlider("SpeedAmount", {
+    Title = "Custom Speed",
+    Default = 50,
+    Min = 16, Max = 300, Rounding = 0,
+    Callback = function(Value)
+        if SpeedEnabled then
+            local char = player.Character
+            local hum = char and char:FindFirstChildOfClass("Humanoid")
+            if hum then hum.WalkSpeed = Value end
+        end
+    end
+})
+
+FastModeToggle:OnChanged(function(state)
+    SpeedEnabled = state
+    FastModeToggle:SetTitle(SpeedEnabled and "FAST MODE: ON" or "FAST MODE: OFF")
+    if SpeedEnabled then
+        task.spawn(function()
+            while SpeedEnabled do
+                local char = player.Character
+                local hum = char and char:FindFirstChildOfClass("Humanoid")
+                if hum then
+                    hum.WalkSpeed = Options.SpeedAmount.Value
+                    local animator = hum:FindFirstChildOfClass("Animator")
+                    if animator then
+                        for _, track in pairs(animator:GetPlayingAnimationTracks()) do
+                            track:AdjustSpeed(math.clamp(Options.SpeedAmount.Value / 16, 1, 5))
+                        end
+                    end
+                end
+                task.wait(0.1)
+            end
+        end)
+    else
+        local char = player.Character
+        local hum = char and char:FindFirstChildOfClass("Humanoid")
+        if hum then hum.WalkSpeed = 16 end
+    end
+end)
+
+-- [[ TAB: SETTINGS ]]
+Tabs.Config:AddButton({
+    Title = "Destroy UI",
+    Callback = function() Window:Destroy() end
+})
+
+-- [[ MINIMIZE SYSTEM ]]
+local MiniUI = Instance.new("ScreenGui", game:GetService("CoreGui"))
+local MiniButton = Instance.new("TextButton", MiniUI)
+MiniUI.Name = "RHDXP_Minimize"
+MiniUI.Enabled = false
+MiniButton.Size = UDim2.new(0, 70, 0, 30)
+MiniButton.Position = UDim2.new(0, 10, 0.5, 0)
+MiniButton.BackgroundColor3 = Color3.fromRGB(15, 15, 20)
+MiniButton.Text = "RHDXP"
+MiniButton.TextColor3 = Color3.fromRGB(0, 255, 150)
+local UIStroke = Instance.new("UIStroke", MiniButton)
+UIStroke.Color = Color3.fromRGB(0, 255, 150)
+local UICorner = Instance.new("UICorner", MiniButton)
+UICorner.CornerRadius = UDim.new(0, 6)
+
+MiniButton.MouseButton1Click:Connect(function() 
+    MiniUI.Enabled = false 
+    Window:Minimize() 
+end)
+
+task.spawn(function()
+    while task.wait(0.5) do
+        if Window.Root then MiniUI.Enabled = not Window.Root.Visible end
+    end
+end)
+
+Window:SelectTab(1)
+Fluent:Notify({ Title = "RHDXP HUB", Content = "Integrated with Actual Game Data!", Duration = 3 })
